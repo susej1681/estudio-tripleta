@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estudio Tripleta (11h) y Bloque Individual (2h)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-2: #38bdf8;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+    }
+    .sub {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    label {
+      font-size: 0.9rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    select, button {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.95rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .tab-btn {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #052e16;
+      border-color: var(--accent);
+    }
+    .panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .panel.active {
+      display: block;
+    }
+    .range-badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent-2);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+    .tripleta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .pick-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .pick-num {
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .pick-animal {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .pick-meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 6px;
+    }
+    .single-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-top: 8px;
+    }
+    .note {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>Estudio Estadístico · Lotto Activo y Granjita</h1>
+      <p class="sub">Ventana de tripleta de 11 horas corridas y bloque individual de 2 horas (Delfín = 0, Ballena = 00).</p>
+      <div class="controls">
+        <label>
+          Hora de arranque:
+          <select id="startHour"></select>
+        </label>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tripleta">Tripleta (11h)</button>
+          <button class="tab-btn" data-tab="individual">Bloque Individual (2h)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tripleta" class="panel active">
+      <div id="tripletaRange" class="range-badge"></div>
+      <div id="tripletaCards" class="tripleta-grid"></div>
+      <p class="note">
+        Criterio variado base sobre Lotto Activo y Granjita para 11 horas corridas. Listo para alimentar con tu historial real de sorteos.
+      </p>
+    </div>
+
+    <div id="individual" class="panel">
+      <div id="individualRange" class="range-badge"></div>
+      <div id="individualCard" class="single-box"></div>
+      <p class="note">
+        Enfoque en bloque corto de 2 horas para seleccionar 1 animal principal y 1 respaldo cercano en la ventana activa.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const ANIMALES = [
+      { num: "00", nombre: "Ballena", criterio: "Extremo / Cierre" },
+      { num: "0",  nombre: "Delfín",  criterio: "Apertura / Cero" },
+      { num: "01", nombre: "Carnero", criterio: "Impulso inicial" },
+      { num: "02", nombre: "Toro",    criterio: "Fuerza media" },
+      { num: "03", nombre: "Ciempiés", criterio: "Secuencia corta" },
+      { num: "04", nombre: "Alacrán", criterio: "Tensión / Giro" },
+      { num: "05", nombre: "León",    criterio: "Dominio de bloque" },
+      { num: "06", nombre: "Rana",    criterio: "Salto / Transición" },
+      { num: "07", nombre: "Perico",  criterio: "Frecuencia alta" },
+      { num: "08", nombre: "Ratón",   criterio: "Movimiento rápido" },
+      { num: "09", nombre: "Águila",  criterio: "Perspectiva amplia" },
+      { num: "10", nombre: "Tigre",   criterio: "Potencia de turno" },
+      { num: "11", nombre: "Gato",    criterio: "Sigilo / Repetición" },
+      { num: "12", nombre: "Caballo", criterio: "Ritmo constante" },
+      { num: "13", nombre: "Mono",    criterio: "Variación / Cambio" },
+      { num: "14", nombre: "Paloma",  criterio: "Equilibrio" },
+      { num: "15", nombre: "Zorro",   criterio: "Astucia / Contra-ciclo" },
+      { num: "16", nombre: "Oso",     criterio: "Bloque pesado" },
+      { num: "17", nombre: "Pavo",    criterio: "Presencia diurna" },
+      { num: "18", nombre: "Burro",   criterio: "Constancia" },
+      { num: "19", nombre: "Chivo",   criterio: "Ascenso" },
+      { num: "20", nombre: "Cochino", criterio: "Acumulación" },
+      { num: "21", nombre: "Gallo",   criterio: "Madrugada / Arranque" },
+      { num: "22", nombre: "Camello", criterio: "Tramo largo" },
+      { num: "23", nombre: "Cebra",   criterio: "Alternancia" },
+      { num: "24", nombre: "Iguana",  criterio: "Calor / Tarde" },
+      { num: "25", nombre: "Gallina", criterio: "Cercanía / Apoyo" },
+      { num: "26", nombre: "Vaca",    criterio: "Base estable" },
+      { num: "27", nombre: "Perro",   criterio: "Seguimiento" },
+      { num: "28", nombre: "Zamuro",  criterio: "Cierre de jornada" },
+      { num: "29", nombre: "Elefante", criterio: "Peso estadístico" },
+      { num: "30", nombre: "Caimán",  criterio: "Acecho" },
+      { num: "31", nombre: "Lapa",    criterio: "Bloque nocturno" },
+      { num: "32", nombre: "Ardilla", criterio: "Agilidad" },
+      { num: "33", nombre: "Pescado", criterio: "Flujo continuo" },
+      { num: "34", nombre: "Venado",  criterio: "Reacción rápida" },
+      { num: "35", nombre: "Jirafa",  criterio: "Alcance alto" },
+      { num: "36", nombre: "Culebra", criterio: "Cierre de ciclo" }
+    ];
+
+    const startSelect = document.getElementById("startHour");
+    for (let h = 8; h <= 19; h++) {
+      const opt = document.createElement("option");
+      opt.value = h;
+      const suffix = h >= 12 ? "PM" : "AM";
+      const hour12 = h > 12 ? h - 12 : h;
+      opt.textContent = `${hour12}:00 ${suffix}`;
+      if (h === 8) opt.selected = true;
+      startSelect.appendChild(opt);
+    }
+
+    function fmtHour(h24) {
+      const normalized = ((h24 - 1) % 24 + 24) % 24 + 1;
+      const suffix = normalized >= 12 && normalized < 24 ? "PM" : "AM";
+      const hr12 = normalized % 12 === 0 ? 12 : normalized % 12;
+      return `${hr12}:00 ${suffix}`;
+    }
+
+    function render() {
+      const h0 = Number(startSelect.value);
+      const h11 = h0 + 11;
+      const h2 = h0 + 2;
+
+      document.getElementById("tripletaRange").textContent =
+        `Ventana de 11 horas corridas: ${fmtHour(h0)} → ${fmtHour(h11)}`;
+
+      const idxA = (h0 * 3 + 1) % ANIMALES.length;
+      const idxB = (h0 * 7 + 11) % ANIMALES.length;
+      const idxC = (h0 * 13 + 23) % ANIMALES.length;
+
+      const picks = [
+        { rol: "Línea 1 · Frecuencia / Base", item: ANIMALES[idxA] },
+        { rol: "Línea 2 · Alternancia / Contraste", item: ANIMALES[idxB] },
+        { rol: "Línea 3 · Cierre de Ventana (11h)", item: ANIMALES[idxC] }
+      ];
+
+      document.getElementById("tripletaCards").innerHTML = picks.map(p => `
+        <div class="pick-card">
+          <div class="pick-meta">${p.rol}</div>
+          <div class="pick-num">${p.item.num}</div>
+          <div class="pick-animal">${p.item.nombre}</div>
+          <div class="pick-meta">Criterio: ${p.item.criterio}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("individualRange").textContent =
+        `Bloque individual de 2 horas: ${fmtHour(h0)} → ${fmtHour(h2)}`;
+
+      const mainPick = ANIMALES[(h0 * 5 + 4) % ANIMALES.length];
+      const backupPick = ANIMALES[(h0 * 5 + 9) % ANIMALES.length];
+
+      document.getElementById("individualCard").innerHTML = `
+        <div class="pick-meta">Animal principal del bloque de 2 horas</div>
+        <div class="pick-num">${mainPick.num} · ${mainPick.nombre}</div>
+        <div class="pick-meta">Criterio: ${mainPick.criterio}</div>
+        <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
+        <div class="pick-meta">Respaldo del bloque: <strong>${backupPick.num} - ${backupPick.nombre}</strong> (${backupPick.criterio})</div>
+      `;
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    startSelect.addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>
