@@ -27,7 +27,7 @@
       max-width: 920px;
       margin: 0 auto;
     }
-    .header {
+    .header, .data-box, .panel {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -37,6 +37,10 @@
     h1 {
       margin: 0 0 6px;
       font-size: 1.25rem;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
     }
     .sub {
       margin: 0 0 14px;
@@ -57,20 +61,41 @@
       align-items: center;
       gap: 8px;
     }
-    select, button {
+    select, button, textarea {
       background: var(--card-2);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 9px 12px;
       font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
+      margin-top: 8px;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    button {
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #052e16;
+      border-color: var(--accent);
+      font-weight: 700;
     }
     .tabs {
       display: flex;
       gap: 8px;
     }
     .tab-btn {
-      cursor: pointer;
       font-weight: 600;
     }
     .tab-btn.active {
@@ -80,10 +105,6 @@
     }
     .panel {
       display: none;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
     }
     .panel.active {
       display: block;
@@ -104,11 +125,15 @@
       gap: 12px;
       margin-top: 8px;
     }
-    .pick-card {
+    .pick-card, .single-box {
       background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
+    }
+    .single-box {
+      padding: 18px;
+      margin-top: 8px;
     }
     .pick-num {
       font-size: 1.6rem;
@@ -120,23 +145,15 @@
       font-weight: 700;
       margin-top: 2px;
     }
-    .pick-meta {
+    .pick-meta, .note, .status-msg {
       color: var(--muted);
       font-size: 0.85rem;
       margin-top: 6px;
-    }
-    .single-box {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-top: 8px;
-    }
-    .note {
-      margin-top: 14px;
-      color: var(--muted);
-      font-size: 0.82rem;
       line-height: 1.45;
+    }
+    .status-msg {
+      color: var(--accent-2);
+      margin-top: 8px;
     }
   </style>
 </head>
@@ -157,11 +174,22 @@
       </div>
     </div>
 
+    <div class="data-box">
+      <h2>Resultados reales recientes (opcional)</h2>
+      <div class="pick-meta">Pega o escribe los animales que ya salieron (ej.: 24, 12, 08, 33, Iguana, 00). Si lo dejas vacío, usa cálculo base por hora.</div>
+      <textarea id="resultsInput" placeholder="Ejemplo: 24, 12, 08, 33, 00, 14"></textarea>
+      <div class="btn-row">
+        <button id="calcBtn" class="btn-primary" type="button">Calcular con estos datos</button>
+        <button id="clearBtn" type="button">Limpiar datos</button>
+      </div>
+      <div id="dataStatus" class="status-msg">Modo base por hora activo (sin historial cargado).</div>
+    </div>
+
     <div id="tripleta" class="panel active">
       <div id="tripletaRange" class="range-badge"></div>
       <div id="tripletaCards" class="tripleta-grid"></div>
-      <p class="note">
-        Criterio variado base sobre Lotto Activo y Granjita para 11 horas corridas. Listo para alimentar con tu historial real de sorteos.
+      <p id="tripletaNote" class="note">
+        Criterio variado base sobre Lotto Activo y Granjita para 11 horas corridas.
       </p>
     </div>
 
@@ -175,6 +203,8 @@
   </div>
 
   <script>
+    const STORAGE_KEY = "estudio_tripleta_resultados_v1";
+
     const ANIMALES = [
       { num: "00", nombre: "Ballena", criterio: "Extremo / Cierre" },
       { num: "0",  nombre: "Delfín",  criterio: "Apertura / Cero" },
@@ -216,6 +246,37 @@
       { num: "36", nombre: "Culebra", criterio: "Cierre de ciclo" }
     ];
 
+    function normalizeText(str) {
+      return str
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    }
+
+    function findAnimalIndex(token) {
+      const clean = normalizeText(token);
+      if (!clean) return -1;
+      if (clean === "00" || clean === "ballena") return 0;
+      if (clean === "0" || clean === "delfin") return 1;
+      if (/^\d+$/.test(clean)) {
+        const n = parseInt(clean, 10);
+        if (n >= 1 && n <= 36) return n + 1;
+        return -1;
+      }
+      return ANIMALES.findIndex(a => normalizeText(a.nombre) === clean);
+    }
+
+    function parseResults(rawText) {
+      const parts = rawText.split(/[\s,;|/]+/).filter(Boolean);
+      const validIndices = [];
+      for (const p of parts) {
+        const idx = findAnimalIndex(p);
+        if (idx !== -1) validIndices.push(idx);
+      }
+      return validIndices;
+    }
+
     const startSelect = document.getElementById("startHour");
     for (let h = 8; h <= 19; h++) {
       const opt = document.createElement("option");
@@ -223,7 +284,7 @@
       const suffix = h >= 12 ? "PM" : "AM";
       const hour12 = h > 12 ? h - 12 : h;
       opt.textContent = `${hour12}:00 ${suffix}`;
-      if (h === 8) opt.selected = true;
+      if (h === 9) opt.selected = true;
       startSelect.appendChild(opt);
     }
 
@@ -234,22 +295,113 @@
       return `${hr12}:00 ${suffix}`;
     }
 
+    function pickDistinct(candidates, usedSet, fallbackIndex) {
+      for (const idx of candidates) {
+        if (idx >= 0 && idx < ANIMALES.length && !usedSet.has(idx)) {
+          usedSet.add(idx);
+          return idx;
+        }
+      }
+      let cur = fallbackIndex % ANIMALES.length;
+      while (usedSet.has(cur)) {
+        cur = (cur + 1) % ANIMALES.length;
+      }
+      usedSet.add(cur);
+      return cur;
+    }
+
     function render() {
       const h0 = Number(startSelect.value);
       const h11 = h0 + 11;
       const h2 = h0 + 2;
+      const rawText = document.getElementById("resultsInput").value;
+      const history = parseResults(rawText);
+      const used = new Set();
 
       document.getElementById("tripletaRange").textContent =
         `Ventana de 11 horas corridas: ${fmtHour(h0)} → ${fmtHour(h11)}`;
 
-      const idxA = (h0 * 3 + 1) % ANIMALES.length;
-      const idxB = (h0 * 7 + 11) % ANIMALES.length;
-      const idxC = (h0 * 13 + 23) % ANIMALES.length;
+      let idxA, idxB, idxC, mainIdx, backupIdx;
+      let metaA, metaB, metaC, metaMain, metaBackup;
+
+      if (history.length > 0) {
+        const counts = new Array(ANIMALES.length).fill(0);
+        const lastPos = new Array(ANIMALES.length).fill(-1);
+        history.forEach((idx, pos) => {
+          counts[idx] += 1;
+          lastPos[idx] = pos;
+        });
+
+        const byFreq = [...Array(ANIMALES.length).keys()].sort((a, b) => {
+          if (counts[b] !== counts[a]) return counts[b] - counts[a];
+          return ((a + h0) % ANIMALES.length) - ((b + h0) % ANIMALES.length);
+        });
+
+        const byDelay = [...Array(ANIMALES.length).keys()].sort((a, b) => {
+          const delayA = lastPos[a] === -1 ? history.length + 1 : history.length - 1 - lastPos[a];
+          const delayB = lastPos[b] === -1 ? history.length + 1 : history.length - 1 - lastPos[b];
+          if (delayB !== delayA) return delayB - delayA;
+          return ((b + h0 * 3) % ANIMALES.length) - ((a + h0 * 3) % ANIMALES.length);
+        });
+
+        const lastDrawn = history[history.length - 1];
+        const contrastCandidates = [
+          (lastDrawn + 19) % ANIMALES.length,
+          (lastDrawn + 13) % ANIMALES.length,
+          ...byDelay
+        ];
+
+        idxA = pickDistinct(byFreq, used, (h0 * 3 + 1));
+        idxB = pickDistinct(contrastCandidates, used, (h0 * 7 + 11));
+        idxC = pickDistinct(byDelay, used, (h0 * 13 + 23));
+
+        metaA = `Frecuencia: ${counts[idxA]} salida(s) en ${history.length} sorteos`;
+        metaB = `Contraste tras ${ANIMALES[lastDrawn].nombre} (${ANIMALES[lastDrawn].num})`;
+        const delayC = lastPos[idxC] === -1 ? history.length : history.length - 1 - lastPos[idxC];
+        metaC = `Ausencia: ${delayC} sorteo(s) sin salir`;
+
+        const blockCandidates = [
+          (lastDrawn + h0) % ANIMALES.length,
+          ...byFreq,
+          ...byDelay
+        ];
+        mainIdx = pickDistinct(blockCandidates, new Set(), (h0 * 5 + 4));
+        const usedSingle = new Set([mainIdx]);
+        backupIdx = pickDistinct([...byDelay, ...byFreq], usedSingle, (h0 * 5 + 9));
+
+        metaMain = `Calor/bloque (${counts[mainIdx]}x en historial) · ${ANIMALES[mainIdx].criterio}`;
+        metaBackup = `${ANIMALES[backupIdx].criterio} · ${counts[backupIdx]}x en historial`;
+
+        document.getElementById("dataStatus").textContent =
+          `Calculando con ${history.length} resultado(s) válido(s) cargados.`;
+        document.getElementById("tripletaNote").textContent =
+          `Análisis real sobre ${history.length} sorteo(s) cargados: Línea 1 prioriza frecuencia, Línea 2 busca contraste y Línea 3 evalúa ausencia.`;
+      } else {
+        idxA = pickDistinct([(h0 * 3 + 1) % ANIMALES.length], used, 0);
+        idxB = pickDistinct([(h0 * 7 + 11) % ANIMALES.length], used, 1);
+        idxC = pickDistinct([(h0 * 13 + 23) % ANIMALES.length], used, 2);
+
+        metaA = `Criterio: ${ANIMALES[idxA].criterio}`;
+        metaB = `Criterio: ${ANIMALES[idxB].criterio}`;
+        metaC = `Criterio: ${ANIMALES[idxC].criterio}`;
+
+        mainIdx = (h0 * 5 + 4) % ANIMALES.length;
+        backupIdx = (h0 * 5 + 9) % ANIMALES.length;
+        if (backupIdx === mainIdx) backupIdx = (backupIdx + 1) % ANIMALES.length;
+
+        metaMain = `Criterio: ${ANIMALES[mainIdx].criterio}`;
+        metaBackup = ANIMALES[backupIdx].criterio;
+
+        document.getElementById("dataStatus").textContent =
+          "Modo base por hora activo (sin historial cargado).";
+        document.getElementById("tripletaNote").textContent =
+          "Criterio variado base sobre Lotto Activo y Granjita para 11 horas corridas.";
+      }
 
       const picks = [
-        { rol: "Línea 1 · Frecuencia / Base", item: ANIMALES[idxA] },
-        { rol: "Línea 2 · Alternancia / Contraste", item: ANIMALES[idxB] },
-        { rol: "Línea 3 · Cierre de Ventana (11h)", item: ANIMALES[idxC] }
+        { rol: "Línea 1 · Frecuencia / Base", item: ANIMALES[idxA], meta: metaA },
+        { rol: "Línea 2 · Alternancia / Contraste", item: ANIMALES[idxB], meta: metaB },
+        { rol: "Línea 3 · Cierre de Ventana (11h)", item: ANIMALES[idxC], meta: metaC }
       ];
 
       document.getElementById("tripletaCards").innerHTML = picks.map(p => `
@@ -257,22 +409,22 @@
           <div class="pick-meta">${p.rol}</div>
           <div class="pick-num">${p.item.num}</div>
           <div class="pick-animal">${p.item.nombre}</div>
-          <div class="pick-meta">Criterio: ${p.item.criterio}</div>
+          <div class="pick-meta">${p.meta}</div>
         </div>
       `).join("");
 
       document.getElementById("individualRange").textContent =
         `Bloque individual de 2 horas: ${fmtHour(h0)} → ${fmtHour(h2)}`;
 
-      const mainPick = ANIMALES[(h0 * 5 + 4) % ANIMALES.length];
-      const backupPick = ANIMALES[(h0 * 5 + 9) % ANIMALES.length];
+      const mainPick = ANIMALES[mainIdx];
+      const backupPick = ANIMALES[backupIdx];
 
       document.getElementById("individualCard").innerHTML = `
         <div class="pick-meta">Animal principal del bloque de 2 horas</div>
         <div class="pick-num">${mainPick.num} · ${mainPick.nombre}</div>
-        <div class="pick-meta">Criterio: ${mainPick.criterio}</div>
+        <div class="pick-meta">${metaMain}</div>
         <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
-        <div class="pick-meta">Respaldo del bloque: <strong>${backupPick.num} - ${backupPick.nombre}</strong> (${backupPick.criterio})</div>
+        <div class="pick-meta">Respaldo del bloque: <strong>${backupPick.num} - ${backupPick.nombre}</strong> (${metaBackup})</div>
       `;
     }
 
@@ -285,7 +437,23 @@
       });
     });
 
+    document.getElementById("calcBtn").addEventListener("click", () => {
+      localStorage.setItem(STORAGE_KEY, document.getElementById("resultsInput").value);
+      render();
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      document.getElementById("resultsInput").value = "";
+      localStorage.removeItem(STORAGE_KEY);
+      render();
+    });
+
     startSelect.addEventListener("change", render);
+
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      document.getElementById("resultsInput").value = saved;
+    }
     render();
   </script>
 </body>
