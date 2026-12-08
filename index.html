@@ -176,12 +176,14 @@
 
     <div class="data-box">
       <h2>Resultados reales recientes (opcional)</h2>
-      <div class="pick-meta">Pega o escribe los animales que ya salieron (ej.: 24, 12, 08, 33, Iguana, 00). Si lo dejas vacío, usa cálculo base por hora.</div>
+      <div class="pick-meta">Carga automáticamente <code>resultados.json</code> si está disponible, o pega/escribe los animales (ej.: 24, 12, 08, 33, Iguana, 00).</div>
       <textarea id="resultsInput" placeholder="Ejemplo: 24, 12, 08, 33, 00, 14"></textarea>
       <div class="btn-row">
         <button id="calcBtn" class="btn-primary" type="button">Calcular con estos datos</button>
+        <button id="syncJsonBtn" type="button">Recargar resultados.json</button>
         <button id="clearBtn" type="button">Limpiar datos</button>
       </div>
+      <div id="jsonStatus" class="status-msg">Buscando resultados.json...</div>
       <div id="dataStatus" class="status-msg">Modo base por hora activo (sin historial cargado).</div>
     </div>
 
@@ -204,6 +206,7 @@
 
   <script>
     const STORAGE_KEY = "estudio_tripleta_resultados_v1";
+    const JSON_URL = "./resultados.json";
 
     const ANIMALES = [
       { num: "00", nombre: "Ballena", criterio: "Extremo / Cierre" },
@@ -247,7 +250,7 @@
     ];
 
     function normalizeText(str) {
-      return str
+      return String(str || "")
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -259,12 +262,35 @@
       if (!clean) return -1;
       if (clean === "00" || clean === "ballena") return 0;
       if (clean === "0" || clean === "delfin") return 1;
-      if (/^\d+$/.test(clean)) {
+      if (/^0?\d+$/.test(clean) && !clean.startsWith("00")) {
         const n = parseInt(clean, 10);
         if (n >= 1 && n <= 36) return n + 1;
         return -1;
       }
       return ANIMALES.findIndex(a => normalizeText(a.nombre) === clean);
+    }
+
+    function extractFromJsonLines(lines) {
+      if (!Array.isArray(lines)) return [];
+      const found = [];
+      for (const line of lines) {
+        if (typeof line !== "string") continue;
+        // Busca coincidencia exacta de animal o número en la línea
+        const directIdx = findAnimalIndex(line);
+        if (directIdx !== -1) {
+          found.push(ANIMALES[directIdx].num);
+          continue;
+        }
+        // Si la línea trae texto como "09 Águila" o "Pescado - 33", extrae tokens válidos
+        const tokens = line.split(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/).filter(Boolean);
+        for (const t of tokens) {
+          if (t === "00" || t === "0" || (/^\d{1,2}$/.test(t) && Number(t) <= 36) || findAnimalIndex(t) > 1) {
+            const idx = findAnimalIndex(t);
+            if (idx !== -1) found.push(ANIMALES[idx].num);
+          }
+        }
+      }
+      return found;
     }
 
     function parseResults(rawText) {
@@ -428,6 +454,30 @@
       `;
     }
 
+    async function loadResultsJson(forceOverwrite = false) {
+      const jsonStatus = document.getElementById("jsonStatus");
+      try {
+        const res = await fetch(`${JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const extracted = extractFromJsonLines(data.lineas);
+        const fechaInfo = data.fecha_ve ? ` · Fecha VE: ${data.fecha_ve}` : "";
+        const totalInfo = typeof data.total_lineas === "number" ? ` · ${data.total_lineas} líneas` : "";
+
+        jsonStatus.textContent =
+          `resultados.json conectado${fechaInfo}${totalInfo} (${extracted.length} animal(es)/número(s) detectados).`;
+
+        const textarea = document.getElementById("resultsInput");
+        if (extracted.length > 0 && (forceOverwrite || !textarea.value.trim())) {
+          textarea.value = extracted.join(", ");
+          render();
+        }
+      } catch (err) {
+        jsonStatus.textContent =
+          `No se pudo leer resultados.json (${err.message}). Usando datos manuales o base por hora.`;
+      }
+    }
+
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -440,6 +490,11 @@
     document.getElementById("calcBtn").addEventListener("click", () => {
       localStorage.setItem(STORAGE_KEY, document.getElementById("resultsInput").value);
       render();
+    });
+
+    document.getElementById("syncJsonBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      loadResultsJson(true);
     });
 
     document.getElementById("clearBtn").addEventListener("click", () => {
@@ -455,6 +510,7 @@
       document.getElementById("resultsInput").value = saved;
     }
     render();
+    loadResultsJson(false);
   </script>
 </body>
 </html>
