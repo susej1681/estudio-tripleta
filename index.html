@@ -61,7 +61,7 @@
       align-items: center;
       gap: 8px;
     }
-    select, button, textarea {
+    select, button, textarea, input {
       background: var(--card-2);
       color: var(--text);
       border: 1px solid var(--border);
@@ -69,6 +69,10 @@
       padding: 9px 12px;
       font-size: 0.95rem;
       font-family: inherit;
+    }
+    input.url-input {
+      width: 100%;
+      margin-top: 6px;
     }
     textarea {
       width: 100%;
@@ -82,8 +86,19 @@
       gap: 8px;
       margin-top: 10px;
     }
-    button {
+    button, a.btn-link {
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.92rem;
+      font-family: inherit;
     }
     .btn-primary {
       background: var(--accent);
@@ -155,6 +170,12 @@
       color: var(--accent-2);
       margin-top: 8px;
     }
+    .url-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
   </style>
 </head>
 <body>
@@ -168,22 +189,37 @@
           <select id="startHour"></select>
         </label>
         <div class="tabs">
-          <button class="tab-btn active" data-tab="tripleta">Tripleta (11h)</button>
-          <button class="tab-btn" data-tab="individual">Bloque Individual (2h)</button>
+          <button class="tab-btn active" data-tab="tripleta" type="button">Tripleta (11h)</button>
+          <button class="tab-btn" data-tab="individual" type="button">Bloque Individual (2h)</button>
         </div>
       </div>
     </div>
 
     <div class="data-box">
-      <h2>Resultados reales recientes (opcional)</h2>
-      <div class="pick-meta">Carga automáticamente <code>resultados.json</code> si está disponible, o pega/escribe los animales (ej.: 24, 12, 08, 33, Iguana, 00).</div>
+      <h2>Fuentes conectadas y resultados recientes</h2>
+      <div class="url-grid">
+        <div>
+          <div class="pick-meta">Fuente principal (El Brujo):</div>
+          <input id="brujoUrl" class="url-input" type="url" value="https://elbrujodelosanimalitos.com/" />
+        </div>
+        <div>
+          <div class="pick-meta">Segunda URL (opcional, para agregar luego):</div>
+          <input id="secondUrl" class="url-input" type="url" placeholder="Pega aquí la otra URL cuando quieras" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <a id="openBrujoLink" class="btn-link" href="https://elbrujodelosanimalitos.com/" target="_blank" rel="noopener noreferrer">Abrir página del Brujo</a>
+        <button id="tryFetchSourcesBtn" type="button">Intentar leer fuentes</button>
+        <button id="syncJsonBtn" type="button">Leer resultados.json</button>
+      </div>
+
+      <div class="pick-meta" style="margin-top:12px;">Pega o escribe los animales/números recientes (ej.: 24, 12, 08, 33, Iguana, 00).</div>
       <textarea id="resultsInput" placeholder="Ejemplo: 24, 12, 08, 33, 00, 14"></textarea>
       <div class="btn-row">
         <button id="calcBtn" class="btn-primary" type="button">Calcular con estos datos</button>
-        <button id="syncJsonBtn" type="button">Recargar resultados.json</button>
         <button id="clearBtn" type="button">Limpiar datos</button>
       </div>
-      <div id="jsonStatus" class="status-msg">Buscando resultados.json...</div>
+      <div id="sourceStatus" class="status-msg">Fuente principal configurada: https://elbrujodelosanimalitos.com/</div>
       <div id="dataStatus" class="status-msg">Modo base por hora activo (sin historial cargado).</div>
     </div>
 
@@ -206,6 +242,7 @@
 
   <script>
     const STORAGE_KEY = "estudio_tripleta_resultados_v1";
+    const SECOND_URL_KEY = "estudio_tripleta_second_url_v1";
     const JSON_URL = "./resultados.json";
 
     const ANIMALES = [
@@ -275,13 +312,11 @@
       const found = [];
       for (const line of lines) {
         if (typeof line !== "string") continue;
-        // Busca coincidencia exacta de animal o número en la línea
         const directIdx = findAnimalIndex(line);
         if (directIdx !== -1) {
           found.push(ANIMALES[directIdx].num);
           continue;
         }
-        // Si la línea trae texto como "09 Águila" o "Pescado - 33", extrae tokens válidos
         const tokens = line.split(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/).filter(Boolean);
         for (const t of tokens) {
           if (t === "00" || t === "0" || (/^\d{1,2}$/.test(t) && Number(t) <= 36) || findAnimalIndex(t) > 1) {
@@ -455,17 +490,16 @@
     }
 
     async function loadResultsJson(forceOverwrite = false) {
-      const jsonStatus = document.getElementById("jsonStatus");
+      const statusEl = document.getElementById("sourceStatus");
       try {
         const res = await fetch(`${JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const extracted = extractFromJsonLines(data.lineas);
         const fechaInfo = data.fecha_ve ? ` · Fecha VE: ${data.fecha_ve}` : "";
-        const totalInfo = typeof data.total_lineas === "number" ? ` · ${data.total_lineas} líneas` : "";
 
-        jsonStatus.textContent =
-          `resultados.json conectado${fechaInfo}${totalInfo} (${extracted.length} animal(es)/número(s) detectados).`;
+        statusEl.textContent =
+          `resultados.json conectado${fechaInfo} (${extracted.length} dato(s) detectados).`;
 
         const textarea = document.getElementById("resultsInput");
         if (extracted.length > 0 && (forceOverwrite || !textarea.value.trim())) {
@@ -473,10 +507,60 @@
           render();
         }
       } catch (err) {
-        jsonStatus.textContent =
-          `No se pudo leer resultados.json (${err.message}). Usando datos manuales o base por hora.`;
+        statusEl.textContent =
+          "Fuente principal: https://elbrujodelosanimalitos.com/ (sin archivo resultados.json local; usa los datos pegados o el cálculo base).";
       }
     }
+
+    async function tryFetchExternalSources() {
+      const statusEl = document.getElementById("sourceStatus");
+      const brujoUrl = document.getElementById("brujoUrl").value.trim();
+      const secondUrl = document.getElementById("secondUrl").value.trim();
+      if (secondUrl) localStorage.setItem(SECOND_URL_KEY, secondUrl);
+      document.getElementById("openBrujoLink").href = brujoUrl || "https://elbrujodelosanimalitos.com/";
+
+      const targets = [brujoUrl, secondUrl].filter(Boolean);
+      const messages = [];
+
+      for (const url of targets) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) {
+            messages.push(`${url}: respondió HTTP ${res.status}`);
+            continue;
+          }
+          const txt = await res.text();
+          const tokens = txt.split(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/).filter(Boolean);
+          const found = [];
+          for (const t of tokens) {
+            const idx = findAnimalIndex(t);
+            if (idx !== -1) found.push(ANIMALES[idx].num);
+          }
+          if (found.length > 0) {
+            document.getElementById("resultsInput").value = found.slice(0, 30).join(", ");
+            localStorage.setItem(STORAGE_KEY, document.getElementById("resultsInput").value);
+            render();
+            messages.push(`${url}: leídos ${found.slice(0, 30).length} dato(s)`);
+          } else {
+            messages.push(`${url}: cargó pero no devolvió resultados legibles`);
+          }
+        } catch (e) {
+          messages.push(`${url}: bloqueado por seguridad del navegador (CORS)`);
+        }
+      }
+
+      statusEl.textContent = messages.join(" | ");
+    }
+
+    document.getElementById("brujoUrl").addEventListener("input", e => {
+      document.getElementById("openBrujoLink").href = e.target.value.trim() || "https://elbrujodelosanimalitos.com/";
+    });
+
+    document.getElementById("secondUrl").addEventListener("change", e => {
+      localStorage.setItem(SECOND_URL_KEY, e.target.value.trim());
+    });
+
+    document.getElementById("tryFetchSourcesBtn").addEventListener("click", tryFetchExternalSources);
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -504,6 +588,11 @@
     });
 
     startSelect.addEventListener("change", render);
+
+    const savedSecondUrl = localStorage.getItem(SECOND_URL_KEY);
+    if (savedSecondUrl) {
+      document.getElementById("secondUrl").value = savedSecondUrl;
+    }
 
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
